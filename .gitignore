@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+# Camera captures contain photos of people; never commit them.
+QuietScan/static/images/2026-*.jpg
+QuietScan/static/images/test_capture.jpg

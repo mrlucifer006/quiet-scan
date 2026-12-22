@@ -3,7 +3,7 @@ import csv
 import os
 import sound as sound_detector
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder='Templates')
 CSV_FILE = 'users.csv'
 
 if not os.path.exists(CSV_FILE):
@@ -49,7 +49,7 @@ def login():
             for row in reader:
                 if row and row[0] == username and row[1] == password:
                     # Start sound detection thread only once
-                    if not sound_detector.stop_flag.is_set():
+                    if not sound_detector.is_detection_running():
                         sound_detector.start_detection()
                     return redirect(url_for('sound'))
         error = "Invalid credentials."

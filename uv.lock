@@ -1,0 +1,19 @@
+version = 1
+revision = 5
+requires-python = ">=3.11"
+
+[manifest]
+members = [
+    "quiet-scan",
+    "quietscan",
+]
+
+[[package]]
+name = "quiet-scan"
+version = "0.1.0"
+source = { editable = "." }
+
+[[package]]
+name = "quietscan"
+version = "0.1.0"
+source = { editable = "QuietScan" }

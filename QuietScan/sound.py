@@ -17,6 +17,11 @@ class_names = list(pd.read_csv(class_map_path)['display_name'])
 stop_flag = threading.Event()
 trigger_event = threading.Event()
 latest_detection = {"sound": "", "time": "", "image_path": ""}
+is_running = False
+detection_lock = threading.Lock()
+
+def is_detection_running():
+    return is_running
 
 def record_and_classify_sound(target_classes=('Bark', 'Dog', 'Glass')):
     duration = 2
@@ -46,13 +51,41 @@ def record_and_classify_sound(target_classes=('Bark', 'Dog', 'Glass')):
     except Exception as e:
         print("Error during sound classification:", e)
 
+def open_camera():
+    for backend in [cv2.CAP_V4L2, cv2.CAP_ANY]:
+        try:
+            cam = cv2.VideoCapture(0, backend)
+            if cam.isOpened():
+                return cam
+            cam.release()
+        except Exception as e:
+            print(f"Failed to open camera with backend {backend}: {e}")
+    return None
+
 def take_photo_on_event():
-    cam = cv2.VideoCapture(0)
+    cam = None
     try:
-        while True:
-            trigger_event.wait()
+        while not stop_flag.is_set():
+            if not trigger_event.wait(timeout=0.5):
+                continue
+            trigger_event.clear()
+
+            if cam is None or not cam.isOpened():
+                cam = open_camera()
+
+            if cam is None or not cam.isOpened():
+                print("Error: Could not open camera device.")
+                continue
+
             ret, frame = cam.read()
-            if ret:
+            if not ret or frame is None:
+                print("Warning: Camera read failed, attempting to re-open camera...")
+                cam.release()
+                cam = open_camera()
+                if cam and cam.isOpened():
+                    ret, frame = cam.read()
+
+            if ret and frame is not None:
                 date_col = datetime.datetime.now().strftime('%Y-%m-%d_%H_%M_%S')
                 folder = "static/images"
                 os.makedirs(folder, exist_ok=True)
@@ -60,21 +93,33 @@ def take_photo_on_event():
                 cv2.imwrite(filename, frame)
                 latest_detection["image_path"] = filename
                 print(f"Saved photo: {filename}")
-            trigger_event.clear()
+            else:
+                print("Error: Failed to capture frame from camera.")
     finally:
-        cam.release()
+        if cam is not None:
+            cam.release()
 
 def sound_monitor_loop(target_classes=('Speech', 'Dog', 'Glass')):
     while not stop_flag.is_set():
         record_and_classify_sound(target_classes)
 
 def start_detection():
-    stop_flag.clear()
-    threading.Thread(target=sound_monitor_loop, daemon=True).start()
-    threading.Thread(target=take_photo_on_event, daemon=True).start()
+    global is_running
+    with detection_lock:
+        if is_running:
+            return
+        is_running = True
+        stop_flag.clear()
+        trigger_event.clear()
+        threading.Thread(target=sound_monitor_loop, daemon=True).start()
+        threading.Thread(target=take_photo_on_event, daemon=True).start()
 
 def stop_detection():
-    stop_flag.set()
+    global is_running
+    with detection_lock:
+        is_running = False
+        stop_flag.set()
+        trigger_event.set()
 
 def get_latest_detection():
     return latest_detection
